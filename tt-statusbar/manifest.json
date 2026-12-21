@@ -1,0 +1,11 @@
+{
+    "display_name": "AI 状态栏 (TT)",
+    "loading_order": 100,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "社区",
+    "version": "1.9.0",
+    "homePage": ""
+}

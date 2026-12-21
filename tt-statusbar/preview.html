@@ -1,0 +1,1904 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TT 状态栏 · 静态预览</title>
+    <style>
+        :root { color-scheme: dark; }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 24px 12px 48px;
+            background: #07090d;
+            color: #e2e8f0;
+            font-family: 'Segoe UI', Roboto, 'Microsoft YaHei', sans-serif;
+        }
+        .preview-page {
+            max-width: 960px;
+            margin: 0 auto;
+        }
+        .preview-title {
+            margin: 0 0 4px;
+            color: #f687b3;
+            font-size: 20px;
+        }
+        .preview-note {
+            margin: 0 0 16px;
+            color: #718096;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        .ttsb-preview-panel {
+            max-width: 920px;
+            margin: 0 auto;
+        }
+        .ttsb-preview-panel .ttsb-panel-body {
+            max-height: none;
+        }
+    </style>
+    <style>
+/* TT 状态栏：四段前端样式（作用域限定在 .ttsb-root 内） */
+
+@keyframes ttsb-snow {
+    0% { background-position: 0px 0px, 0px 0px, 0px 0px; }
+    50% { background-position: 500px 500px, 100px 200px, -100px 150px; }
+    100% { background-position: 500px 1000px, 200px 400px, -100px 300px; }
+}
+@keyframes ttsb-alert-pulse {
+    0% { box-shadow: 0 0 5px rgba(255, 0, 0, 0.5); border-color: rgba(255, 0, 0, 0.5); }
+    50% { box-shadow: 0 0 15px rgba(255, 0, 0, 0.9); border-color: rgba(255, 0, 0, 0.9); }
+    100% { box-shadow: 0 0 5px rgba(255, 0, 0, 0.5); border-color: rgba(255, 0, 0, 0.5); }
+}
+@keyframes ttsb-fade-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.ttsb-root details[open] > div {
+    animation: ttsb-fade-in 0.5s ease-out forwards;
+}
+
+.ttsb-root .status-unified-container {
+    font-family: 'Segoe UI', Roboto, sans-serif;
+    max-width: 95%;
+    margin: 20px auto;
+    background-color: #0f1219;
+    background-image:
+        radial-gradient(white, rgba(255, 255, 255, .2) 2px, transparent 3px),
+        radial-gradient(white, rgba(255, 255, 255, .15) 1px, transparent 2px),
+        radial-gradient(white, rgba(255, 255, 255, .1) 2px, transparent 3px);
+    background-size: 550px 550px, 350px 350px, 250px 250px;
+    animation: ttsb-snow 12s linear infinite;
+    border: 2px solid #4a5568;
+    border-radius: 12px;
+    padding: 15px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.8);
+    color: #e2e8f0;
+    position: relative;
+}
+
+.ttsb-root .ttsb-tab-input {
+    display: none;
+}
+
+.ttsb-root .status-nav {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 15px;
+    border-bottom: 2px solid rgba(74, 85, 104, 0.5);
+    padding-bottom: 12px;
+}
+.ttsb-root .status-nav label {
+    cursor: pointer;
+    padding: 8px 20px;
+    background: rgba(30, 35, 45, 0.8);
+    border: 1px solid #4a5568;
+    border-radius: 20px;
+    color: #a0aec0;
+    font-weight: bold;
+    font-size: 0.95em;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    user-select: none;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+}
+.ttsb-root .status-nav label:hover {
+    background: rgba(74, 85, 104, 0.8);
+    color: #e2e8f0;
+    transform: translateY(-2px);
+}
+
+.ttsb-root .ttsb-tab-main:checked ~ .status-nav .ttsb-tab-main-label,
+.ttsb-root .ttsb-tab-clothes:checked ~ .status-nav .ttsb-tab-clothes-label,
+.ttsb-root .ttsb-tab-body:checked ~ .status-nav .ttsb-tab-body-label,
+.ttsb-root .ttsb-tab-rel:checked ~ .status-nav .ttsb-tab-rel-label {
+    background: linear-gradient(135deg, rgba(246, 135, 179, 0.2), rgba(213, 63, 140, 0.4));
+    border-color: #f687b3;
+    color: #fff;
+    box-shadow: 0 0 12px rgba(246, 135, 179, 0.5);
+}
+
+.ttsb-root .status-panel {
+    display: none;
+    animation: ttsb-fade-in 0.4s ease-out forwards;
+}
+
+.ttsb-root .ttsb-tab-main:checked ~ .panel-main { display: flex; flex-wrap: wrap; gap: 15px; justify-content: center; }
+.ttsb-root .ttsb-tab-clothes:checked ~ .panel-clothes { display: block; position: relative; overflow: hidden; }
+.ttsb-root .ttsb-tab-body:checked ~ .panel-body { display: flex; flex-wrap: wrap; gap: 15px; }
+.ttsb-root .ttsb-tab-rel:checked ~ .panel-rel { display: flex; flex-direction: column; gap: 15px; }
+.ttsb-root .ttsb-img-zoom-input:checked ~ .zoom-modal { display: flex !important; }
+
+/* 原“肉体状态”片段内部的标签样式，已移到扩展样式表，避免每次重绘重复注入 */
+.ttsb-root .organ-tag-box span {
+    display: inline-block;
+    border: 1px solid rgba(246, 135, 179, 0.35);
+    background: rgba(246, 135, 179, 0.08);
+    color: #fed7e2;
+    font-size: 0.72em;
+    padding: 1px 6px;
+    border-radius: 4px;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+.ttsb-root .organ-tag-box span.h1 {
+    color: #68d391 !important;
+    border-color: rgba(72, 187, 120, 0.7) !important;
+    background: rgba(72, 187, 120, 0.15) !important;
+    font-weight: bold;
+}
+.ttsb-root .organ-tag-box span.h2 {
+    color: #4fd1c5 !important;
+    border-color: rgba(56, 178, 172, 0.7) !important;
+    background: rgba(56, 178, 172, 0.15) !important;
+    font-weight: bold;
+}
+.ttsb-root .organ-tag-box span.h3 {
+    color: #f6e05e !important;
+    border-color: rgba(236, 201, 75, 0.7) !important;
+    background: rgba(236, 201, 75, 0.15) !important;
+    font-weight: bold;
+}
+.ttsb-root .organ-tag-box span.h4 {
+    color: #f6ad55 !important;
+    border-color: rgba(237, 137, 54, 0.7) !important;
+    background: rgba(237, 137, 54, 0.15) !important;
+    font-weight: bold;
+}
+.ttsb-root .organ-tag-box span.h5 {
+    color: #fc8181 !important;
+    border-color: rgba(229, 62, 62, 0.8) !important;
+    background: rgba(229, 62, 62, 0.22) !important;
+    font-weight: bold;
+    box-shadow: 0 0 4px rgba(229, 62, 62, 0.3);
+}
+.ttsb-root .ttsb-health-toggle {
+    -webkit-appearance: none;
+    appearance: none;
+    padding: 3px 8px;
+    border: 1px solid rgba(246, 135, 179, 0.65);
+    border-radius: 6px;
+    background: rgba(246, 135, 179, 0.12);
+    color: #fbb6ce;
+    font-family: inherit;
+    font-size: 0.72em;
+    font-weight: normal;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.ttsb-root .ttsb-health-toggle:hover {
+    border-color: #f687b3;
+    background: rgba(246, 135, 179, 0.24);
+    color: #fff;
+}
+.ttsb-root .ttsb-health-pages {
+    display: block;
+}
+.ttsb-root .ttsb-health-page[hidden] {
+    display: none !important;
+}
+
+.ttsb-root .ttsb-relation-grid {
+    display: grid;
+    grid-template-columns: 80px 80px 1fr 1fr;
+    gap: 10px;
+    padding: 8px;
+    margin-top: 6px;
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 6px;
+    font-size: 0.9em;
+    text-align: center;
+}
+.ttsb-root .ttsb-relation-grid > div {
+    min-width: 0;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+.ttsb-root .status-panel.panel-rel {
+    overflow-x: auto;
+}
+
+/* 关系动态气泡 */
+.ttsb-root .ttsb-relation-bubble-chart {
+    margin-top: 6px;
+    padding: 10px;
+    border: 1px solid #4a5568;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.22);
+}
+.ttsb-root .ttsb-relation-bubble-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.ttsb-root .ttsb-relation-bubble-title {
+    color: #63b3ed;
+    font-weight: bold;
+}
+.ttsb-root .ttsb-relation-bubble-legend {
+    color: #a0aec0;
+    font-size: 0.78em;
+}
+.ttsb-root .ttsb-relation-bubble-canvas {
+    position: relative;
+    height: 360px;
+    overflow: hidden;
+    border: 1px solid rgba(74, 85, 104, 0.7);
+    border-radius: 8px;
+    background:
+        radial-gradient(circle at 50% 50%, rgba(99, 179, 237, 0.08), transparent 55%),
+        rgba(15, 18, 25, 0.55);
+}
+.ttsb-root .ttsb-relation-bubble-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+}
+.ttsb-root .ttsb-relation-line {
+    stroke: rgba(160, 174, 192, 0.38);
+    stroke-width: 1.5;
+}
+.ttsb-root .ttsb-relation-bubble-nodes {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.ttsb-root .ttsb-relation-bubble {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-radius: 50%;
+    color: #fff;
+    font-weight: bold;
+    font-size: 0.72em;
+    line-height: 1.1;
+    text-align: center;
+    cursor: pointer;
+    pointer-events: auto;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    will-change: transform;
+    transition: box-shadow 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
+}
+.ttsb-root .ttsb-relation-bubble:hover {
+    z-index: 5;
+    filter: brightness(1.12);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18), 0 0 18px var(--ttsb-bubble-glow, rgba(99, 179, 237, 0.5));
+}
+.ttsb-root .ttsb-relation-bubble.ttsb-selected {
+    z-index: 6;
+    box-shadow: 0 0 0 3px #fff, 0 0 20px var(--ttsb-bubble-glow, rgba(99, 179, 237, 0.5));
+}
+.ttsb-root .ttsb-relation-bubble.ttsb-dragging {
+    z-index: 10;
+    cursor: grabbing;
+    filter: brightness(1.16);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35), 0 0 24px var(--ttsb-bubble-glow, rgba(99, 179, 237, 0.55));
+}
+.ttsb-root .ttsb-relation-bubble-label {
+    display: block;
+    max-width: 100%;
+    padding: 0 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.ttsb-root .ttsb-relation-bubble-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #718096;
+    font-size: 0.9em;
+}
+.ttsb-root .ttsb-relation-tooltip {
+    position: absolute;
+    z-index: 20;
+    padding: 4px 8px;
+    border: 1px solid rgba(246, 135, 179, 0.55);
+    border-radius: 6px;
+    background: rgba(15, 18, 25, 0.96);
+    color: #e2e8f0;
+    font-size: 0.78em;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translate(-50%, -100%);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+.ttsb-root .ttsb-relation-tooltip.visible {
+    opacity: 1;
+}
+.ttsb-root .ttsb-relation-bubble-hint {
+    margin: 6px 0;
+    color: #718096;
+    font-size: 0.78em;
+}
+.ttsb-root .ttsb-relation-bubble-detail {
+    margin-top: 8px;
+    padding: 10px;
+    border: 1px solid rgba(74, 85, 104, 0.7);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.2);
+    font-size: 0.85em;
+}
+.ttsb-root .ttsb-relation-detail-empty {
+    color: #718096;
+}
+.ttsb-root .ttsb-relation-detail-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.ttsb-root .ttsb-relation-detail-name {
+    color: #fff;
+    font-weight: bold;
+}
+.ttsb-root .ttsb-relation-detail-relation {
+    color: #f687b3;
+}
+.ttsb-root .ttsb-relation-detail-love {
+    margin-left: auto;
+    color: #f6e05e;
+}
+.ttsb-root .ttsb-relation-detail-row {
+    margin-top: 6px;
+}
+.ttsb-root .ttsb-relation-detail-label {
+    display: block;
+    color: #a0aec0;
+    font-size: 0.78em;
+}
+.ttsb-root .ttsb-relation-detail-text {
+    margin: 2px 0 0;
+    color: #e2e8f0;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* 动态风评档案 */
+.ttsb-root .ttsb-reputation-profiles {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.ttsb-root .ttsb-reputation-profile {
+    padding: 9px 10px;
+    border: 1px solid rgba(74, 85, 104, 0.75);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.18);
+}
+.ttsb-root .ttsb-reputation-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+.ttsb-root .ttsb-reputation-title {
+    color: #f687b3;
+    font-weight: bold;
+}
+.ttsb-root .ttsb-reputation-score {
+    flex: 0 0 auto;
+    padding: 2px 7px;
+    border: 1px solid rgba(246, 135, 179, 0.5);
+    border-radius: 999px;
+    background: rgba(246, 135, 179, 0.12);
+    color: #fbb6ce;
+    font-size: 0.78em;
+    white-space: nowrap;
+}
+.ttsb-root .ttsb-reputation-content {
+    color: #cbd5e0;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.ttsb-root .ttsb-reputation-empty {
+    color: #718096;
+}
+
+/* 性经验趋势图 */
+.ttsb-root .ttsb-sex-trend-chart {
+    padding: 10px;
+    border: 1px solid rgba(74, 85, 104, 0.75);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.18);
+}
+.ttsb-root .ttsb-sex-trend-layout {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+}
+.ttsb-root .ttsb-sex-trend-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 72px;
+    flex: 0 0 72px;
+}
+.ttsb-root .ttsb-sex-trend-tab,
+.ttsb-root .ttsb-sex-trend-range {
+    -webkit-appearance: none;
+    appearance: none;
+    padding: 5px 9px;
+    border: 1px solid rgba(74, 85, 104, 0.75);
+    border-radius: 6px;
+    background: rgba(26, 32, 44, 0.7);
+    color: #cbd5e0;
+    font-family: inherit;
+    font-size: 0.82em;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.ttsb-root .ttsb-sex-trend-tab:hover,
+.ttsb-root .ttsb-sex-trend-range:hover {
+    border-color: #f687b3;
+    color: #fff;
+}
+.ttsb-root .ttsb-sex-trend-tab.active,
+.ttsb-root .ttsb-sex-trend-range.active {
+    border-color: #f687b3;
+    background: rgba(246, 135, 179, 0.18);
+    color: #fff;
+    font-weight: bold;
+}
+.ttsb-root .ttsb-sex-trend-main {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.ttsb-root .ttsb-sex-trend-ranges {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+.ttsb-root .ttsb-sex-trend-range {
+    padding: 3px 8px;
+    font-size: 0.76em;
+}
+.ttsb-root .ttsb-sex-trend-corners {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+.ttsb-root .ttsb-sex-trend-corner {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.ttsb-root .ttsb-sex-trend-corner span {
+    color: #a0aec0;
+    font-size: 0.75em;
+}
+.ttsb-root .ttsb-sex-trend-corner strong {
+    color: #f687b3;
+    font-size: 1.2em;
+}
+.ttsb-root .ttsb-sex-trend-corner-right {
+    align-items: flex-end;
+}
+.ttsb-root .ttsb-sex-trend-chart {
+    overflow: hidden;
+    border: 1px solid rgba(74, 85, 104, 0.65);
+    border-radius: 6px;
+    background:
+        radial-gradient(circle at 50% 50%, rgba(246, 135, 179, 0.06), transparent 60%),
+        rgba(15, 18, 25, 0.45);
+}
+.ttsb-root .ttsb-sex-trend-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 200px;
+}
+.ttsb-root .ttsb-sex-trend-grid-line {
+    stroke: rgba(160, 174, 192, 0.16);
+    stroke-width: 1;
+}
+.ttsb-root .ttsb-sex-trend-axis-label {
+    fill: #718096;
+    font-size: 11px;
+    font-family: 'Segoe UI', Roboto, sans-serif;
+}
+.ttsb-root .ttsb-sex-trend-line {
+    stroke: #f687b3;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.ttsb-root .ttsb-sex-trend-dot {
+    fill: #f687b3;
+    stroke: #1a202c;
+    stroke-width: 1.5;
+}
+.ttsb-root .ttsb-sex-trend-empty-label {
+    fill: #718096;
+    font-size: 13px;
+}
+.ttsb-root .ttsb-sex-trend-eval {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid rgba(74, 85, 104, 0.7);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.18);
+    color: #cbd5e0;
+    font-style: italic;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.ttsb-root .ttsb-sex-trend-empty {
+    padding: 12px;
+    color: #718096;
+}
+
+/* 完整面板壳 */
+.ttsb-panel-shell {
+    width: 100%;
+    margin: 0;
+    color: #e2e8f0;
+    font-family: 'Segoe UI', Roboto, sans-serif;
+    text-align: left;
+    box-sizing: border-box;
+}
+.ttsb-inline-host {
+    margin-top: 10px;
+}
+.ttsb-panel-shell[hidden] {
+    display: none !important;
+}
+.ttsb-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    background: rgba(15, 18, 25, 0.96);
+    border: 2px solid #4a5568;
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.35);
+}
+.ttsb-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 0.88em;
+    font-weight: bold;
+    color: #f687b3;
+    white-space: nowrap;
+}
+.ttsb-panel-title .ttsb-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f687b3;
+    box-shadow: 0 0 8px rgba(246, 135, 179, 0.8);
+    flex: 0 0 auto;
+}
+.ttsb-panel-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+}
+.ttsb-btn {
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+    padding: 4px 10px;
+    border: 1px solid #4a5568;
+    border-radius: 14px;
+    background: rgba(30, 35, 45, 0.9);
+    color: #cbd5e0;
+    font-size: 0.78em;
+    font-weight: bold;
+    line-height: 1.4;
+    white-space: nowrap;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+.ttsb-btn:hover:not(:disabled) {
+    background: rgba(74, 85, 104, 0.9);
+    color: #fff;
+    border-color: #f687b3;
+}
+.ttsb-btn:disabled {
+    opacity: 0.45;
+    cursor: wait;
+}
+.ttsb-activity {
+    display: inline-block;
+    max-width: 230px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+    padding: 1px 7px;
+    border-radius: 10px;
+    background: rgba(160, 174, 192, 0.12);
+    color: #a0aec0;
+    font-size: 0.82em;
+    font-weight: normal;
+}
+.ttsb-activity[data-type="ok"] { color: #68d391; }
+.ttsb-activity[data-type="busy"] { color: #f6e05e; }
+.ttsb-activity[data-type="error"] { color: #fc8181; }
+
+.ttsb-panel-body {
+    max-height: 46vh;
+    max-height: min(46vh, 560px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    border-radius: 0 0 12px 12px;
+}
+.ttsb-panel-body .status-unified-container {
+    max-width: none;
+    margin: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    border-top: none;
+    padding: 12px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+}
+.ttsb-panel-shell.ttsb-panel-collapsed .ttsb-panel-body {
+    display: none;
+}
+.ttsb-panel-shell.ttsb-panel-collapsed .ttsb-panel-head {
+    border-bottom: 2px solid #4a5568;
+    border-radius: 10px;
+}
+
+/* 右上角齿轮：打开扩展设置 */
+.ttsb-gear {
+    border-color: rgba(246, 135, 179, 0.65);
+    color: #f687b3;
+    font-size: 1.05em;
+    padding: 2px 8px;
+}
+
+/* 内联在 AI 回复末尾的面板：完整显示，不滚动裁切 */
+.ttsb-inline-host .ttsb-panel-body {
+    max-height: none;
+    overflow-y: visible;
+    overflow-x: visible;
+}
+
+/* 点击 QR 栏按钮后打开的完整面板 */
+.ttsb-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    box-sizing: border-box;
+}
+.ttsb-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+}
+.ttsb-modal-dialog {
+    position: relative;
+    z-index: 1;
+    width: 980px;
+    width: min(980px, 100%);
+    max-height: 92vh;
+    overflow: auto;
+    border-radius: 12px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+}
+.ttsb-modal .ttsb-panel-body {
+    max-height: 72vh;
+    max-height: min(72vh, 760px);
+}
+.ttsb-modal .ttsb-panel-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+}
+
+/* 首次设置向导 */
+.ttsb-onboarding-dialog {
+    width: 760px;
+    width: min(760px, 100%);
+}
+.ttsb-onboarding-body {
+    padding: 14px;
+    background: rgba(15, 18, 25, 0.98);
+    border: 2px solid #4a5568;
+    border-top: none;
+    border-radius: 0 0 12px 12px;
+    color: #e2e8f0;
+}
+.ttsb-onboarding-intro {
+    margin-bottom: 12px;
+    color: #a0aec0;
+    font-size: 0.88em;
+    line-height: 1.55;
+}
+.ttsb-onboarding-section {
+    margin-bottom: 12px;
+    padding: 10px;
+    border: 1px solid rgba(74, 85, 104, 0.7);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.18);
+}
+.ttsb-onboarding-section-title {
+    margin-bottom: 8px;
+    color: #f687b3;
+    font-weight: bold;
+}
+.ttsb-onboarding-character {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+.ttsb-onboarding-avatar {
+    width: 84px;
+    height: 84px;
+    flex: 0 0 auto;
+    border: 2px solid #5a5f6e;
+    border-radius: 8px;
+    object-fit: cover;
+    background: #1a202c;
+}
+.ttsb-onboarding-character-text {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.ttsb-onboarding-name {
+    margin-bottom: 4px;
+    color: #fff;
+    font-size: 1.05em;
+    font-weight: bold;
+}
+.ttsb-onboarding-desc {
+    color: #cbd5e0;
+    font-size: 0.86em;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.ttsb-onboarding-meta {
+    margin-top: 5px;
+    color: #718096;
+    font-size: 0.78em;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.ttsb-onboarding-actions {
+    margin-top: 4px;
+}
+
+/* 角色列表 */
+.ttsb-character-list-dialog {
+    width: 560px;
+    width: min(560px, 100%);
+}
+.ttsb-character-list-body {
+    padding: 12px;
+    background: rgba(15, 18, 25, 0.98);
+    border: 2px solid #4a5568;
+    border-top: none;
+    border-radius: 0 0 12px 12px;
+    color: #e2e8f0;
+}
+.ttsb-character-list-note {
+    margin-bottom: 10px;
+    color: #a0aec0;
+    font-size: 0.85em;
+    line-height: 1.5;
+}
+.ttsb-character-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.ttsb-character-item {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid rgba(74, 85, 104, 0.8);
+    border-radius: 8px;
+    background: rgba(26, 32, 44, 0.72);
+    color: #e2e8f0;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+.ttsb-character-item:hover {
+    border-color: #f687b3;
+    background: rgba(45, 55, 72, 0.9);
+}
+.ttsb-character-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    flex: 0 0 46px;
+    overflow: hidden;
+    border: 1px solid #5a5f6e;
+    border-radius: 8px;
+    background: #1a202c;
+}
+.ttsb-character-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.ttsb-character-avatar-fallback {
+    color: #f687b3;
+    font-size: 1.25em;
+    font-weight: bold;
+}
+.ttsb-character-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 2px;
+}
+.ttsb-character-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #fff;
+    font-weight: bold;
+}
+.ttsb-character-summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #a0aec0;
+    font-size: 0.8em;
+}
+.ttsb-character-badge {
+    flex: 0 0 auto;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.72em;
+    white-space: nowrap;
+}
+.ttsb-character-badge-ok {
+    background: rgba(72, 187, 120, 0.18);
+    color: #9ae6b4;
+    border: 1px solid rgba(72, 187, 120, 0.5);
+}
+.ttsb-character-badge-idle {
+    background: rgba(246, 135, 179, 0.14);
+    color: #fbb6ce;
+    border: 1px solid rgba(246, 135, 179, 0.45);
+}
+.ttsb-character-badge-off {
+    background: rgba(113, 128, 150, 0.18);
+    color: #cbd5e0;
+    border: 1px solid rgba(113, 128, 150, 0.45);
+}
+.ttsb-character-empty {
+    padding: 18px;
+    color: #a0aec0;
+    text-align: center;
+}
+
+/* 状态栏图片编辑 */
+.ttsb-image-editor-modal {
+    z-index: 10002;
+}
+.ttsb-image-editor-dialog {
+    width: 620px;
+    width: min(620px, 100%);
+}
+.ttsb-image-editor-body {
+    padding: 14px;
+    background: rgba(15, 18, 25, 0.98);
+    border: 2px solid #4a5568;
+    border-top: none;
+    border-radius: 0 0 12px 12px;
+    color: #e2e8f0;
+}
+.ttsb-image-editor-note {
+    margin-bottom: 12px;
+    color: #a0aec0;
+    font-size: 0.85em;
+    line-height: 1.5;
+}
+.ttsb-image-field {
+    margin-bottom: 12px;
+    padding: 10px;
+    border: 1px solid rgba(74, 85, 104, 0.7);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.18);
+}
+.ttsb-image-field-title {
+    margin-bottom: 8px;
+    color: #f687b3;
+    font-weight: bold;
+}
+.ttsb-image-preview {
+    width: 100%;
+    height: 140px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid #4a5568;
+    border-radius: 6px;
+    background: #1a202c;
+}
+.ttsb-image-preview img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: block;
+}
+.ttsb-image-url {
+    width: 100%;
+    margin-bottom: 6px;
+    box-sizing: border-box;
+}
+.ttsb-image-file {
+    display: block;
+    width: 100%;
+    color: #a0aec0;
+    font-size: 0.8em;
+}
+
+/* 手动数值编辑 */
+.ttsb-numeric-editor-modal {
+    z-index: 10002;
+}
+.ttsb-numeric-editor-dialog {
+    width: 760px;
+    width: min(760px, 100%);
+}
+.ttsb-numeric-editor-body {
+    padding: 14px;
+    background: rgba(15, 18, 25, 0.98);
+    border: 2px solid #4a5568;
+    border-top: none;
+    border-radius: 0 0 12px 12px;
+    color: #e2e8f0;
+}
+.ttsb-numeric-note {
+    margin-bottom: 12px;
+    color: #a0aec0;
+    font-size: 0.85em;
+    line-height: 1.5;
+}
+.ttsb-numeric-section {
+    margin-bottom: 12px;
+    padding: 10px;
+    border: 1px solid rgba(74, 85, 104, 0.7);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.18);
+}
+.ttsb-numeric-section-title {
+    margin-bottom: 8px;
+    color: #f687b3;
+    font-weight: bold;
+}
+.ttsb-numeric-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px 12px;
+}
+.ttsb-numeric-field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    color: #cbd5e0;
+    font-size: 0.82em;
+}
+.ttsb-numeric-field input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* 扩展设置面板 */
+.ttsb-settings {
+    width: 100%;
+    margin: 0 0 8px 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: var(--SmartThemeBodyColor, #e2e8f0);
+    font-size: 0.95em;
+    text-align: left;
+    box-sizing: border-box;
+}
+.ttsb-settings .inline-drawer-content {
+    padding: 8px 4px 4px 4px;
+}
+.ttsb-settings * {
+    box-sizing: border-box;
+}
+.ttsb-settings.ttsb-highlight {
+    box-shadow: 0 0 0 2px #f687b3, 0 0 18px rgba(246, 135, 179, 0.55);
+    transition: box-shadow 0.3s ease;
+}
+.ttsb-settings-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px 14px;
+    margin: 8px 0;
+}
+.ttsb-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-size: 0.9em;
+}
+.ttsb-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0;
+    min-width: 0;
+}
+.ttsb-field > label {
+    font-weight: bold;
+    font-size: 0.88em;
+}
+.ttsb-field-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+}
+.ttsb-field-row > .ttsb-field {
+    flex: 1 1 150px;
+}
+.ttsb-input,
+.ttsb-select {
+    width: 100%;
+    min-width: 0;
+}
+.ttsb-textarea {
+    width: 100%;
+    resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.84em;
+    line-height: 1.45;
+}
+.ttsb-key-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.ttsb-key-row .ttsb-input {
+    flex: 1 1 auto;
+}
+.ttsb-hint {
+    font-size: 0.8em;
+    line-height: 1.5;
+    opacity: 0.75;
+}
+.ttsb-hint code {
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.25);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.ttsb-settings-section {
+    margin: 10px 0;
+    padding: 8px 10px;
+    border: 1px solid var(--SmartThemeBorderColor, #4a5568);
+    border-radius: 6px;
+}
+.ttsb-settings-section > summary {
+    cursor: pointer;
+    font-weight: bold;
+    color: #f687b3;
+    user-select: none;
+}
+.ttsb-button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+.ttsb-settings-status {
+    min-height: 1.2em;
+    margin-top: 6px;
+    font-size: 0.85em;
+    line-height: 1.4;
+}
+.ttsb-settings-status[data-type="ok"] { color: #68d391; }
+.ttsb-settings-status[data-type="error"] { color: #fc8181; }
+.ttsb-settings-status[data-type="busy"] { color: #f6e05e; }
+.ttsb-settings-note {
+    margin-top: 10px;
+    font-size: 0.8em;
+    line-height: 1.5;
+    opacity: 0.7;
+}
+.ttsb-settings-note code {
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.25);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (max-width: 720px) {
+    .ttsb-panel-body {
+        max-height: 40vh;
+    }
+    .ttsb-panel-head {
+        padding: 5px 8px;
+        flex-wrap: wrap;
+    }
+    .ttsb-panel-actions {
+        gap: 4px;
+    }
+    .ttsb-btn {
+        padding: 3px 8px;
+        font-size: 0.76em;
+    }
+    .ttsb-activity {
+        max-width: 150px;
+    }
+    .ttsb-panel-body .status-unified-container {
+        padding: 10px;
+    }
+    .ttsb-root .status-nav {
+        gap: 8px;
+    }
+    .ttsb-root .status-nav label {
+        padding: 6px 12px;
+        font-size: 0.85em;
+    }
+    .ttsb-root .ttsb-relation-grid {
+        grid-template-columns: 64px 64px 1fr 1fr;
+        gap: 6px;
+        font-size: 0.8em;
+    }
+    .ttsb-modal {
+        padding: 8px;
+    }
+    .ttsb-modal-dialog {
+        max-height: 96vh;
+    }
+    .ttsb-modal .ttsb-panel-body {
+        max-height: 78vh;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ttsb-root .status-unified-container,
+    .ttsb-root .status-panel,
+    .ttsb-root details[open] > div {
+        animation: none !important;
+    }
+}
+
+    </style>
+</head>
+<body>
+    <main class="preview-page">
+        <h1 class="preview-title">TT 状态栏 · 静态预览</h1>
+        <p class="preview-note">
+            这是用示例数据生成的静态页面，用来检查四段合并后的样式。实际插件会在 QR 栏添加「状态栏」按钮，打开当前聊天的角色列表；首次没有角色状态时会用 AI 识别主要角色。点击角色打开完整面板，面板里的「数值」可以手动改写数值，「图片」可以导入图片或填写 URL 修改角色图和背景图。关系页使用关系动态气泡、AI 动态风评档案和性经验趋势图；肉体状态的「健康监测」可以在性器健康和身体健康之间切换。
+        </p>
+        <div class="ttsb-root ttsb-panel-shell ttsb-preview-panel">
+            <div class="ttsb-panel-head">
+                <div class="ttsb-panel-title">
+                    <span class="ttsb-dot" aria-hidden="true"></span>
+                    <span>状态栏</span>
+                    <span class="ttsb-activity" data-type="ok">示例数据</span>
+                </div>
+                <div class="ttsb-panel-actions">
+                    <button type="button" class="ttsb-btn">立即改写</button>
+                    <button type="button" class="ttsb-btn">解析标签</button>
+                    <button type="button" class="ttsb-btn">收起</button>
+                    <button type="button" class="ttsb-btn">列表</button>
+                    <button type="button" class="ttsb-btn">图片</button>
+                    <button type="button" class="ttsb-btn ttsb-gear" title="打开设置" aria-label="打开设置">⚙</button>
+                </div>
+            </div>
+            <div class="ttsb-panel-body">
+<div class="status-unified-container">
+  <input type="radio" class="ttsb-tab-input ttsb-tab-main" id="ttsb-tab-main-preview" name="ttsb-status-tab-preview" checked>
+  <input type="radio" class="ttsb-tab-input ttsb-tab-clothes" id="ttsb-tab-clothes-preview" name="ttsb-status-tab-preview">
+  <input type="radio" class="ttsb-tab-input ttsb-tab-body" id="ttsb-tab-body-preview" name="ttsb-status-tab-preview">
+  <input type="radio" class="ttsb-tab-input ttsb-tab-rel" id="ttsb-tab-rel-preview" name="ttsb-status-tab-preview">
+
+  <div class="status-nav">
+    <label class="ttsb-tab-label ttsb-tab-main-label" for="ttsb-tab-main-preview">💠 核心档案</label>
+    <label class="ttsb-tab-label ttsb-tab-clothes-label" for="ttsb-tab-clothes-preview">👗 衣饰穿搭</label>
+    <label class="ttsb-tab-label ttsb-tab-body-label" for="ttsb-tab-body-preview">💓 肉体状态</label>
+    <label class="ttsb-tab-label ttsb-tab-rel-label" for="ttsb-tab-rel-preview">🔗 关系经验</label>
+  </div>
+
+  <div class="status-panel panel-main">
+    <div style="flex: 1 1 300px; display: flex; flex-direction: column; align-items: center; max-width: 320px;">
+        <input type="checkbox" class="ttsb-img-zoom-input" id="ttsb-img-zoom-preview" style="display: none;">
+
+        <label for="ttsb-img-zoom-preview" style="cursor: pointer; position: relative; width: 288px; height: 432px; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.5); border: 2px solid #5a5f6e; transition: transform 0.2s;">
+            <img src="data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22288%22%20height%3D%22432%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%231a202c%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%232d3748%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22288%22%20height%3D%22432%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%22144%22%20y%3D%22216%22%20fill%3D%22%234a5568%22%20font-size%3D%2218%22%20text-anchor%3D%22middle%22%20font-family%3D%22sans-serif%22%3EBG%3C%2Ftext%3E%3C%2Fsvg%3E" style="position: absolute; top:0; left:0; width: 100%; height: 100%; object-fit: cover; opacity: 0.7; z-index: 1;" alt="Background">
+            <img src="data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22288%22%20height%3D%22432%22%3E%3Crect%20width%3D%22288%22%20height%3D%22432%22%20fill%3D%22%23141821%22%2F%3E%3Ccircle%20cx%3D%22144%22%20cy%3D%22154%22%20r%3D%2248%22%20fill%3D%22%232d3748%22%2F%3E%3Crect%20x%3D%2284%22%20y%3D%22224%22%20width%3D%22120%22%20height%3D%22152%22%20rx%3D%2260%22%20fill%3D%22%232d3748%22%2F%3E%3C%2Fsvg%3E" style="position: absolute; top:0; left:0; width: 100%; height: 100%; object-fit: cover; z-index: 2;" alt="Character">
+            <div style="position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(transparent, rgba(0,0,0,0.9)); height: 30%; z-index: 3;"></div>
+            <div style="position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.6); color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; z-index: 4; pointer-events: none;">🔍 点击放大</div>
+        </label>
+
+        <div class="zoom-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 9999; justify-content: center; align-items: center; padding: 20px; backdrop-filter: blur(5px);">
+            <label for="ttsb-img-zoom-preview" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; cursor: zoom-out;"></label>
+            <div style="position: relative; max-width: 90%; max-height: 90%; z-index: 10000; box-shadow: 0 0 30px rgba(255,105,180,0.3);">
+                <img src="data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22288%22%20height%3D%22432%22%3E%3Crect%20width%3D%22288%22%20height%3D%22432%22%20fill%3D%22%23141821%22%2F%3E%3Ccircle%20cx%3D%22144%22%20cy%3D%22154%22%20r%3D%2248%22%20fill%3D%22%232d3748%22%2F%3E%3Crect%20x%3D%2284%22%20y%3D%22224%22%20width%3D%22120%22%20height%3D%22152%22%20rx%3D%2260%22%20fill%3D%22%232d3748%22%2F%3E%3C%2Fsvg%3E" style="width: auto; height: auto; max-width: 100%; max-height: 90vh; border-radius: 8px; border: 2px solid #718096;" alt="Zoomed Character">
+                <div style="color: white; text-align: center; margin-top: 10px; font-size: 14px;">点击任意处关闭</div>
+            </div>
+        </div>
+
+        
+
+        <div style="width: 288px; margin-top: 10px; background: rgba(30, 35, 45, 0.9); padding: 12px; border-radius: 6px; font-size: 0.9em; border: 1px solid #3e4c5e;">
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid #4a5568; padding-bottom:4px; margin-bottom:4px;">
+                <span style="color: #a0aec0;">姓名</span><span style="font-weight:bold; color: #fff;">林晚</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid #4a5568; padding-bottom:4px; margin-bottom:4px;">
+                <span style="color: #a0aec0;">年龄</span><span>22</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid #4a5568; padding-bottom:4px; margin-bottom:4px;">
+                <span style="color: #a0aec0;">时间</span><span>夜晚 21:30</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid #4a5568; padding-bottom:4px; margin-bottom:4px;">
+                <span style="color: #a0aec0;">地点</span><span>公寓客厅</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid #4a5568; padding-bottom:4px; margin-bottom:4px;">
+                <span style="color: #a0aec0;">天气</span><span>小雨</span>
+            </div>
+        </div>
+    </div>
+
+    <div style="flex: 1 1 300px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="background: rgba(30, 35, 45, 0.85); padding: 15px; border-radius: 8px; border: 1px solid #3e4c5e;">
+            <h3 style="margin: 0 0 10px 0; font-size: 1.1em; color: #ff69b4; border-bottom: 2px solid #ff69b4; padding-bottom: 5px;">林晚的动作</h3>
+
+            <div style="display: grid; grid-template-columns: auto 1fr; gap: 8px; font-size: 0.9em; align-items: center;">
+                <span style="color: #718096; font-weight: bold;">[表情]</span><span style="color: #cbd5e0;">脸颊微红，目光躲闪</span>
+                <span style="color: #718096; font-weight: bold;">[头部]</span><span style="color: #cbd5e0;">微微低头</span>
+                <span style="color: #718096; font-weight: bold;">[躯干]</span><span style="color: #cbd5e0;">靠在沙发扶手边</span>
+                <span style="color: #718096; font-weight: bold;">[左手]</span><span style="color: #cbd5e0;">握着温热的杯柄</span>
+                <span style="color: #718096; font-weight: bold;">[右手]</span><span style="color: #cbd5e0;">放在膝上</span>
+                <span style="color: #718096; font-weight: bold;">[下体]</span><span style="color: #cbd5e0;">并拢</span>
+                <span style="color: #718096; font-weight: bold;">[左腿]</span><span style="color: #cbd5e0;">屈起</span>
+                <span style="color: #718096; font-weight: bold;">[右腿]</span><span style="color: #cbd5e0;">伸直</span>
+            </div>
+        </div>
+
+        <div style="background: rgba(30, 35, 45, 0.85); padding: 15px; border-radius: 8px; border: 1px solid #3e4c5e; flex-grow: 1;">
+            <div style="margin-bottom: 12px;">
+                <div style="color: #f6e05e; font-weight: bold; margin-bottom: 4px;">📜 主人任务</div>
+                <div style="padding: 8px; background: rgba(0,0,0,0.3); border-radius: 4px; font-size: 0.9em; border-left: 3px solid #f6e05e;">
+                    把泡好的茶端过去
+                </div>
+            </div>
+
+            <div style="margin-bottom: 15px;">
+                <div style="color: #63b3ed; font-weight: bold; margin-bottom: 4px;">💭 心理想法</div>
+                <div style="padding: 8px; background: rgba(0,0,0,0.3); border-radius: 4px; font-size: 0.9em; border-left: 3px solid #63b3ed; font-style: italic;">
+                    不想让他看出自己其实很紧张
+                </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div style="position: relative; height: 20px; background: #2d3748; border-radius: 10px; overflow: hidden;">
+                    <div style="width: 62%; height: 100%; background: linear-gradient(90deg, #f687b3, #d53f8c); border-radius: 10px;"></div>
+                    <div style="position: absolute; width: 100%; text-align: center; top: 0; line-height: 20px; color: white; font-size: 12px; font-weight: bold; text-shadow: 1px 1px 2px black;">好感度: 62% (心动)</div>
+                </div>
+
+                <div style="position: relative; height: 20px; background: #2d3748; border-radius: 10px; overflow: hidden;">
+                    <div style="width: 48%; height: 100%; background: linear-gradient(90deg, #68d391, #2f855a); border-radius: 10px;"></div>
+                    <div style="position: absolute; width: 100%; text-align: center; top: 0; line-height: 20px; color: white; font-size: 12px; font-weight: bold; text-shadow: 1px 1px 2px black;">服从度: 48% (勉强顺从)</div>
+                </div>
+
+                <div style="position: relative; height: 20px; background: #2d3748; border-radius: 10px; overflow: hidden;">
+                    <div style="width: 35%; height: 100%; background: linear-gradient(90deg, #805ad5, #44337a); border-radius: 10px;"></div>
+                    <div style="position: absolute; width: 100%; text-align: center; top: 0; line-height: 20px; color: white; font-size: 12px; font-weight: bold; text-shadow: 1px 1px 2px black;">堕落值: 35% (羞耻)</div>
+                </div>
+            </div>
+        </div>
+    </div>
+  </div>
+
+<div class="status-panel panel-clothes">
+    <div style="
+        text-align: center;
+        font-weight: bold;
+        color: #f687b3;
+        font-size: 1.2em;
+        margin-bottom: 15px;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        border-bottom: 1px solid rgba(246, 135, 179, 0.3);
+        padding-bottom: 8px;
+    ">
+         性奴装束💝
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 15px;">
+        <div style="flex: 1 1 200px; background: rgba(0,0,0,0.3); border-radius: 8px; padding: 10px;">
+            <div style="color: #63b3ed; font-weight: bold; margin-bottom: 8px; font-size: 0.9em;">👗 衣着</div>
+
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">发型</span><span style="color: #edf2f7;">黑色长发，半扎</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">胸罩</span><span style="color: #edf2f7;">白色蕾丝胸罩</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">上衣</span><span style="color: #edf2f7;">宽松针织衫</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">内裤</span><span style="color: #edf2f7;">白色蕾丝内裤</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">下装</span><span style="color: #edf2f7;">灰色短裤</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">袜子</span><span style="color: #edf2f7;">白色短袜</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 0.85em;">
+                <span style="color: #a0aec0;">鞋子</span><span style="color: #edf2f7;">室内拖鞋</span>
+            </div>
+        </div>
+
+        <div style="flex: 1 1 200px; background: rgba(0,0,0,0.3); border-radius: 8px; padding: 10px;">
+            <div style="color: #f6e05e; font-weight: bold; margin-bottom: 8px; font-size: 0.9em;">💎 饰品</div>
+
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">头部</span><span style="color: #edf2f7;">无</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">脖颈</span><span style="color: #edf2f7;">细银项链</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">左臂</span><span style="color: #edf2f7;">无</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">右臂</span><span style="color: #edf2f7;">无</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">腰部</span><span style="color: #edf2f7;">无</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.85em; border-bottom: 1px dashed #2d3748;">
+                <span style="color: #a0aec0;">左腿</span><span style="color: #edf2f7;">无</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 0.85em;">
+                <span style="color: #a0aec0;">右腿</span><span style="color: #edf2f7;">无</span>
+            </div>
+        </div>
+    </div>
+
+    <details style="margin-top: 15px; background: rgba(30,35,45,0.6); border-radius: 8px; border: 1px solid #4a5568;">
+        <summary style="
+            padding: 10px;
+            cursor: pointer;
+            color: #d53f8c;
+            font-weight: bold;
+            font-size: 0.9em;
+            outline: none;
+            user-select: none;
+        "> 显示 穿刺饰品 & 调教道具</summary>
+
+        <div style="padding: 10px; display: flex; flex-wrap: wrap; gap: 15px; border-top: 1px solid #4a5568;">
+            <div style="flex: 1 1 200px;">
+                <div style="color: #e53e3e; font-weight: bold; margin-bottom: 6px; font-size: 0.85em;">🪡 穿刺饰品</div>
+                <div style="display: grid; grid-template-columns: auto 1fr; gap: 4px; font-size: 0.8em;">
+                    <span style="color:#718096">耳朵:</span> <span style="color:#f687b3">银色耳钉</span>
+                    <span style="color:#718096">鼻子:</span> <span style="color:#f687b3">无</span>
+                    <span style="color:#718096">嘴唇:</span> <span style="color:#f687b3">无</span>
+                    <span style="color:#718096">舌头:</span> <span style="color:#f687b3">无</span>
+                    <span style="color:#718096">左乳头:</span> <span style="color:#f687b3">无</span>
+                    <span style="color:#718096">右乳头:</span> <span style="color:#f687b3">无</span>
+                    <span style="color:#718096">肚脐:</span> <span style="color:#f687b3">无</span>
+                    <span style="color:#718096">阴蒂:</span> <span style="color:#f687b3">无</span>
+                    <span style="color:#718096">尿道:</span> <span style="color:#f687b3">无</span>
+                    <span style="color:#718096">左阴唇:</span> <span style="color:#f687b3">无</span>
+                    <span style="color:#718096">右阴唇:</span> <span style="color:#f687b3">无</span>
+                    <span style="color:#718096">肛门:</span> <span style="color:#f687b3">无</span>
+                </div>
+            </div>
+
+            <div style="flex: 1 1 200px; border-left: 1px solid rgba(255,255,255,0.1); padding-left: 10px;">
+                <div style="color: #9f7aea; font-weight: bold; margin-bottom: 6px; font-size: 0.85em;">🍆 调教道具</div>
+                <div style="display: grid; grid-template-columns: auto 1fr; gap: 4px; font-size: 0.8em;">
+                    <span style="color:#718096">鼻孔:</span> <span style="color:#d53f8c">无</span>
+                    <span style="color:#718096">口腔:</span> <span style="color:#d53f8c">无</span>
+                    <span style="color:#718096">耳道:</span> <span style="color:#d53f8c">无</span>
+                    <span style="color:#718096">左胸:</span> <span style="color:#d53f8c">无</span>
+                    <span style="color:#718096">右胸:</span> <span style="color:#d53f8c">无</span>
+                    <span style="color:#718096">双手:</span> <span style="color:#d53f8c">无</span>
+                    <span style="color:#718096">双腿:</span> <span style="color:#d53f8c">无</span>
+                    <span style="color:#718096">阴蒂:</span> <span style="color:#d53f8c">无</span>
+                    <span style="color:#718096">尿道:</span> <span style="color:#d53f8c">无</span>
+                    <span style="color:#718096">阴道:</span> <span style="color:#d53f8c">无</span>
+                    <span style="color:#718096">肛门:</span> <span style="color:#d53f8c">无</span>
+                </div>
+            </div>
+        </div>
+    </details>
+  </div>
+<div class="status-panel panel-body">
+    
+
+    <!-- 顶部标题栏 -->
+    <div style="width: 100%; border-bottom: 2px solid #f687b3; margin-bottom: 12px; padding-bottom: 5px; display: flex; justify-content: space-between; align-items: flex-end;">
+        <span style="font-size: 1.3em; font-weight: bold; color: #f687b3; text-transform: uppercase; letter-spacing: 1px;">性奴肉体</span>
+        <span style="font-size: 0.8em; color: #a0aec0;"></span>
+    </div>
+
+    <!-- 内部全屏撑满包裹层 -->
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; width: 100%; min-height: calc(100% - 40px); align-items: stretch; box-sizing: border-box;">
+        <!-- 左侧监控栏 -->
+        <div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 12px;">
+            <!-- 1. 排泄/分泌物 -->
+            <div style="background: rgba(0,0,0,0.3); padding: 10px 12px; border-radius: 8px;">
+                <div style="font-weight: bold; color: #63b3ed; margin-bottom: 8px; font-size: 0.9em; display: flex; align-items: center;">
+                    💧 排泄/分泌物
+                </div>
+
+                <div style="margin-bottom: 8px;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.8em; margin-bottom:2px;">
+                        <span style="color:#e2e8f0">奶水</span>
+                        <span style="color:#f687b3">轻微涨感</span>
+                    </div>
+                    <div style="height: 14px; background: #2d3748; border-radius: 7px; overflow: hidden; position: relative;">
+                        <div style="width: 30%; height: 100%; background: linear-gradient(90deg, #fff5f7, #f687b3);"></div>
+                        <div style="position: absolute; width: 100%; text-align: center; top: -2px; line-height: 18px; color: white; font-size: 10px; font-weight: bold; text-shadow: 1px 1px 1px black;">少量</div>
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 8px;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.8em; margin-bottom:2px;">
+                        <span style="color:#e2e8f0">膀胱</span>
+                        <span style="color:#f6e05e">有尿意</span>
+                    </div>
+                    <div style="height: 14px; background: #2d3748; border-radius: 7px; overflow: hidden; position: relative;">
+                        <div style="width: 55%; height: 100%; background: linear-gradient(90deg, #ffffba, #f6e05e);"></div>
+                        <div style="position: absolute; width: 100%; text-align: center; top: -2px; line-height: 18px; color: white; font-size: 10px; font-weight: bold; text-shadow: 1px 1px 1px black;">中等</div>
+                    </div>
+                </div>
+
+                <div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.8em; margin-bottom:2px;">
+                        <span style="color:#e2e8f0">肠道</span>
+                        <span style="color:#d69e2e">无便意</span>
+                    </div>
+                    <div style="height: 14px; background: #2d3748; border-radius: 7px; overflow: hidden; position: relative;">
+                        <div style="width: 10%; height: 100%; background: linear-gradient(90deg, #d69e2e, #744210);"></div>
+                        <div style="position: absolute; width: 100%; text-align: center; top: -2px; line-height: 18px; color: white; font-size: 10px; font-weight: bold; text-shadow: 1px 1px 1px black;">正常</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 体毛状态 -->
+            <div style="background: rgba(0,0,0,0.3); padding: 10px 12px; border-radius: 8px;">
+                <div style="font-weight: bold; color: #a0aec0; margin-bottom: 8px; font-size: 0.9em; display: flex; align-items: center;">
+                    ✂️ 体毛状态 (管理中)
+                </div>
+
+                <div style="margin-bottom: 8px;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.8em; margin-bottom:2px;">
+                        <span style="color:#e2e8f0">腋毛 (稀疏)</span>
+                        <span style="color:#718096">已修剪</span>
+                    </div>
+                    <div style="height: 6px; background: #2d3748; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 20%; height: 100%; background: #a0aec0;"></div>
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 8px;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.8em; margin-bottom:2px;">
+                        <span style="color:#e2e8f0">阴毛 (整齐)</span>
+                        <span style="color:#718096">已修剪</span>
+                    </div>
+                    <div style="height: 6px; background: #2d3748; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 30%; height: 100%; background: #4a5568;"></div>
+                    </div>
+                </div>
+
+                <div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.8em; margin-bottom:2px;">
+                        <span style="color:#e2e8f0">肛毛 (无)</span>
+                        <span style="color:#718096">无</span>
+                    </div>
+                    <div style="height: 6px; background: #2d3748; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 0%; height: 100%; background: #a0aec0;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 生理期与受孕/孕期状态卡片 (自动填充剩余高度) -->
+            <div style="flex: 1 1 auto; background: rgba(45, 55, 72, 0.45); border: 1px solid #d53f8c; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div>
+                    <!-- 当前生理期阶段 与 倒计时 -->
+                    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px;">
+                        <span style="color: #f687b3; font-weight: bold; font-size: 1.05em;">黄体期</span>
+                        <span style="color: #cbd5e0; font-size: 0.85em;">距下次月经约 9 天</span>
+                    </div>
+
+                    <!-- 受孕可能 / 子宫状态描述 (已移至生理期下方) -->
+                    <div style="color: #fed7e2; font-size: 0.82em; line-height: 1.4; margin-bottom: 8px; background: rgba(0, 0, 0, 0.2); padding: 5px 8px; border-radius: 5px; border-left: 3px solid #d53f8c;">
+                        <span style="color: #a0aec0; font-size: 0.9em; margin-right: 4px;">子宫状态:</span>未受孕
+                    </div>
+                </div>
+
+                <!-- 孕期/着床进度条模块 -->
+                <div style="border-top: 1px dashed rgba(213, 63, 140, 0.4); padding-top: 8px; margin-top: auto;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.8em; margin-bottom:4px;">
+                        <span style="color:#fc8181; font-weight:bold;">受孕几率 / 孕期</span>
+                        <span style="color:#fc8181; font-family: monospace;">0%</span>
+                    </div>
+                    <div style="height: 20px; background: #1a202c; border-radius: 10px; overflow: hidden; position: relative; border: 1px solid #4a5568;">
+                        <div style="width: 0%; height: 100%; background: repeating-linear-gradient(45deg, #97266d, #97266d 10px, #702459 10px, #702459 20px);"></div>
+                        <div style="position: absolute; width: 100%; text-align: center; top: -1px; line-height: 22px; color: white; font-size: 11px; font-weight: bold; text-shadow: 1px 1px 1px black;">未受孕</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧监控栏 -->
+        <div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 12px;">
+            <!-- 健康监测 -->
+            <div class="ttsb-health-monitor" data-ttsb-health-monitor style="background: rgba(0,0,0,0.3); padding: 10px 12px; border-radius: 8px;">
+                <div style="font-weight: bold; color: #f687b3; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                    <span style="font-size: 0.9em;">💗 健康监测</span>
+                    <button type="button" class="ttsb-health-toggle" data-ttsb-health-toggle>切换：身体健康</button>
+                </div>
+                <div class="ttsb-health-pages">
+                    <div class="ttsb-health-page" data-ttsb-health-page="sexual">
+                        <div style="display: flex; flex-direction: column; gap: 7px;">
+                    <!-- 乳头 -->
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">乳头</span>
+                            <span style="color: #f687b3; font-family: monospace; font-size: 0.9em;">40<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 40%; height: 100%; background: linear-gradient(90deg, #f687b3, #ed64a6);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h2">轻微敏感</span><span class="h2">偶尔发胀</span>
+                        </div>
+                    </div>
+
+                    <!-- 阴蒂 -->
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">阴蒂</span>
+                            <span style="color: #f687b3; font-family: monospace; font-size: 0.9em;">25<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 25%; height: 100%; background: linear-gradient(90deg, #f687b3, #d53f8c);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h2">安静</span>
+                        </div>
+                    </div>
+
+                    <!-- 尿道 -->
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">尿道</span>
+                            <span style="color: #f6ad55; font-family: monospace; font-size: 0.9em;">30<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 30%; height: 100%; background: linear-gradient(90deg, #f6ad55, #ed8936);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h2">轻微尿意</span>
+                        </div>
+                    </div>
+
+                    <!-- 阴道 -->
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">阴道</span>
+                            <span style="color: #fc8181; font-family: monospace; font-size: 0.9em;">35<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 35%; height: 100%; background: linear-gradient(90deg, #fc8181, #e53e3e);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h2">湿润</span>
+                        </div>
+                    </div>
+
+                    <!-- 肛门 -->
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">肛门</span>
+                            <span style="color: #f6ad55; font-family: monospace; font-size: 0.9em;">10<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 10%; height: 100%; background: linear-gradient(90deg, #ed8936, #c53030);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h1">无异常</span>
+                        </div>
+                    </div>
+                </div>
+                    </div>
+                    <div class="ttsb-health-page" data-ttsb-health-page="body" hidden>
+                        <div style="display: flex; flex-direction: column; gap: 7px;">
+                            
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">头部</span>
+                            <span style="color: #f687b3; font-family: monospace; font-size: 0.9em;">8<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 8%; height: 100%; background: linear-gradient(90deg, #f687b3, #ed64a6);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h1">清醒</span><span class="h1">轻微眩晕</span>
+                        </div>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">躯干</span>
+                            <span style="color: #f6ad55; font-family: monospace; font-size: 0.9em;">18<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 18%; height: 100%; background: linear-gradient(90deg, #f6ad55, #ed8936);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h1">轻微发冷</span>
+                        </div>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">左手</span>
+                            <span style="color: #b794f4; font-family: monospace; font-size: 0.9em;">12<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 12%; height: 100%; background: linear-gradient(90deg, #b794f4, #805ad5);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h1">手指微凉</span>
+                        </div>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">右手</span>
+                            <span style="color: #63b3ed; font-family: monospace; font-size: 0.9em;">10<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 10%; height: 100%; background: linear-gradient(90deg, #63b3ed, #3182ce);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h1">稳定</span>
+                        </div>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">左腿</span>
+                            <span style="color: #68d391; font-family: monospace; font-size: 0.9em;">16<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 16%; height: 100%; background: linear-gradient(90deg, #68d391, #2f855a);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h1">有些发软</span>
+                        </div>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 5px 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; margin-bottom: 3px;">
+                            <span style="color: #cbd5e0; font-weight: bold;">右腿</span>
+                            <span style="color: #fc8181; font-family: monospace; font-size: 0.9em;">14<span style="color:#718096; font-size: 0.8em;">/100</span></span>
+                        </div>
+                        <div style="height: 5px; background: #2d3748; border-radius: 3px; overflow: hidden; margin-bottom: 5px;">
+                            <div style="width: 14%; height: 100%; background: linear-gradient(90deg, #fc8181, #e53e3e);"></div>
+                        </div>
+                        <div class="organ-tag-box" style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                            <span class="h1">正常</span>
+                        </div>
+                    </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 异常状态 (自动填充剩余高度) -->
+            <div style="
+                flex: 1 1 auto;
+                background: rgba(26, 32, 44, 0.85);
+                border: 2px solid #e53e3e;
+                border-radius: 8px;
+                padding: 12px;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                box-sizing: border-box;
+            ">
+                <div style="color: #e53e3e; font-weight: bold; font-size: 1em; margin-bottom: 8px; text-align: center; text-transform: uppercase; letter-spacing: 1px;">
+                    ⚠️ 异常状态
+                </div>
+
+                <ul style="margin: 0; padding-left: 20px; color: #fc8181; font-size: 0.85em; line-height: 1.6;">
+                   <li>无异常</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="status-panel panel-rel">
+    <div style="text-align: center; color: #9f7aea; font-size: 1.3em; font-weight: bold; border-bottom: 1px solid #9f7aea; padding-bottom: 8px; margin-bottom: 5px; letter-spacing: 1px;">
+        关系 &amp; 经验
+    </div>
+
+    <details open style="background: rgba(0,0,0,0.25); border-radius: 8px; border: 1px solid #4a5568;">
+        <summary style="
+            padding: 12px;
+            cursor: pointer;
+            color: #63b3ed;
+            font-weight: bold;
+            font-size: 1.1em;
+            outline: none;
+            user-select: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        ">
+            <span>👤 关系动态气泡</span>
+            <span style="font-size: 0.8em; color: #a0aec0;">长按拖拽 · 点击查看</span>
+        </summary>
+        <div style="padding: 12px; border-top: 1px solid #4a5568;">
+            <div class="ttsb-relation-bubble-chart" data-ttsb-relation-chart data-relations="{&quot;mainName&quot;:&quot;林晚&quot;,&quot;nodes&quot;:[{&quot;name&quot;:&quot;林晚&quot;,&quot;relation&quot;:&quot;本人&quot;,&quot;love&quot;:78,&quot;summary&quot;:&quot;雨夜公寓里的等待者。&quot;,&quot;selfEval&quot;:&quot;有些疲惫但还能坚持&quot;,&quot;otherEval&quot;:&quot;被主人关注着&quot;,&quot;links&quot;:[&quot;陈默&quot;]},{&quot;name&quot;:&quot;陈默&quot;,&quot;relation&quot;:&quot;主人&quot;,&quot;love&quot;:64,&quot;summary&quot;:&quot;与林晚保持若即若离的依赖关系。&quot;,&quot;selfEval&quot;:&quot;既害怕又依赖&quot;,&quot;otherEval&quot;:&quot;觉得她今晚格外安静&quot;,&quot;links&quot;:[&quot;林晚&quot;]}]}">
+        <div class="ttsb-relation-bubble-head">
+            <span class="ttsb-relation-bubble-title">关系动态气泡</span>
+            <span class="ttsb-relation-bubble-legend">颜色越暖，好感越高</span>
+        </div>
+        <div class="ttsb-relation-bubble-canvas" data-ttsb-relation-canvas>
+            <svg class="ttsb-relation-bubble-lines" aria-hidden="true"></svg>
+            <div class="ttsb-relation-bubble-nodes"></div>
+            <div class="ttsb-relation-tooltip" data-ttsb-relation-tooltip></div>
+        </div>
+        <div class="ttsb-relation-bubble-hint">长按拖拽气泡 · 点击查看关系详情</div>
+        <div class="ttsb-relation-bubble-detail" data-ttsb-relation-detail>
+            <div class="ttsb-relation-detail-empty">点击一个气泡查看关系简述、角色评价和对方评价。</div>
+        </div>
+    </div>
+        </div>
+    </details>
+
+    <details style="background: rgba(0,0,0,0.25); border-radius: 8px; border: 1px solid #4a5568;">
+        <summary style="
+            padding: 12px;
+            cursor: pointer;
+            color: #63b3ed;
+            font-weight: bold;
+            font-size: 1.1em;
+            outline: none;
+            user-select: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        ">
+            <span>📋 风评档案</span>
+            <span style="font-size: 0.8em; color: #a0aec0;">AI 动态生成</span>
+        </summary>
+        <div style="padding: 12px; border-top: 1px solid #4a5568;">
+            <div class="ttsb-reputation-profiles"><div class="ttsb-reputation-profile">
+            <div class="ttsb-reputation-head">
+                <div class="ttsb-reputation-title">雨夜公寓</div>
+                <div class="ttsb-reputation-score">风评 72</div>
+            </div>
+            <div class="ttsb-reputation-content">邻居觉得她最近很少出门，偶尔能在深夜听到低低的说话声。</div>
+        </div><div class="ttsb-reputation-profile">
+            <div class="ttsb-reputation-head">
+                <div class="ttsb-reputation-title">社交圈</div>
+                <div class="ttsb-reputation-score">风评 64</div>
+            </div>
+            <div class="ttsb-reputation-content">朋友不多，但都认为她安静、敏感，不太会主动求助。</div>
+        </div></div>
+        </div>
+    </details>
+
+    <details style="background: rgba(0,0,0,0.25); border-radius: 8px; border: 1px solid #4a5568;">
+        <summary style="
+            padding: 12px;
+            cursor: pointer;
+            color: #d53f8c;
+            font-weight: bold;
+            font-size: 1.1em;
+            outline: none;
+            user-select: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        ">
+            <span>🔞 性经验</span>
+            <span style="font-size: 0.8em; color: #a0aec0;">[展开]</span>
+        </summary>
+        <div style="padding: 12px; border-top: 1px solid #4a5568;">
+            <div class="ttsb-sex-trend-chart" data-ttsb-sex-trend data-trends="{&quot;characterName&quot;:&quot;林晚&quot;,&quot;now&quot;:1797870825142,&quot;acts&quot;:{&quot;oral&quot;:{&quot;label&quot;:&quot;口腔&quot;,&quot;count&quot;:2,&quot;eval&quot;:&quot;生疏但记得要领&quot;,&quot;points&quot;:[{&quot;t&quot;:1796142825142,&quot;count&quot;:0},{&quot;t&quot;:1797611625142,&quot;count&quot;:1},{&quot;t&quot;:1797867225142,&quot;count&quot;:2}]},&quot;nipple&quot;:{&quot;label&quot;:&quot;乳房&quot;,&quot;count&quot;:0,&quot;eval&quot;:&quot;几乎没有经验&quot;,&quot;points&quot;:[{&quot;t&quot;:1796142825142,&quot;count&quot;:0},{&quot;t&quot;:1797870825142,&quot;count&quot;:0}]},&quot;ure&quot;:{&quot;label&quot;:&quot;尿道&quot;,&quot;count&quot;:0,&quot;eval&quot;:&quot;完全陌生&quot;,&quot;points&quot;:[{&quot;t&quot;:1796142825142,&quot;count&quot;:0},{&quot;t&quot;:1797870825142,&quot;count&quot;:0}]},&quot;vag&quot;:{&quot;label&quot;:&quot;阴道&quot;,&quot;count&quot;:1,&quot;eval&quot;:&quot;仅有一次经历&quot;,&quot;points&quot;:[{&quot;t&quot;:1796142825142,&quot;count&quot;:0},{&quot;t&quot;:1797698025142,&quot;count&quot;:1},{&quot;t&quot;:1797870825142,&quot;count&quot;:1}]},&quot;anal&quot;:{&quot;label&quot;:&quot;肛门&quot;,&quot;count&quot;:0,&quot;eval&quot;:&quot;没有经验&quot;,&quot;points&quot;:[{&quot;t&quot;:1796142825142,&quot;count&quot;:0},{&quot;t&quot;:1797870825142,&quot;count&quot;:0}]}}}">
+        <div class="ttsb-sex-trend-empty">性经验趋势加载中…</div>
+    </div>
+            <div style="border-top: 1px dashed #4a5568; margin-top: 15px; padding-top: 15px;">
+                <div style="color: #d53f8c; font-weight: bold; margin-bottom: 8px;">性癖绝活</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.85em;">
+                    <span style="display: inline-block; padding: 2px 8px; border: 1px solid rgba(159, 122, 234, 0.6); border-radius: 12px; background: rgba(159, 122, 234, 0.15); color: #d6bcfa;">被注视</span><span style="display: inline-block; padding: 2px 8px; border: 1px solid rgba(159, 122, 234, 0.6); border-radius: 12px; background: rgba(159, 122, 234, 0.15); color: #d6bcfa;">轻微束缚</span><span style="display: inline-block; padding: 2px 8px; border: 1px solid rgba(159, 122, 234, 0.6); border-radius: 12px; background: rgba(159, 122, 234, 0.15); color: #d6bcfa;">羞耻感</span>
+                </div>
+            </div>
+        </div>
+    </details>
+  </div></div>
+            </div>
+        </div>
+
+    </main>
+    <script type="module">
+        import { initRelationBubbleCharts } from './src/relation-chart.js';
+        import { initSexTrendCharts } from './src/sex-trend-chart.js';
+        import { initHealthMonitors } from './src/health-pages.js';
+        initRelationBubbleCharts(document);
+        initSexTrendCharts(document);
+        initHealthMonitors(document);
+    </script>
+</body>
+</html>
