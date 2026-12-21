@@ -7,5 +7,6 @@
     "css": "style.css",
     "author": "社区",
     "version": "1.9.0",
-    "homePage": ""
+    "homePage": "",
+    "description": "四段状态栏、角色列表、关系动态气泡、动态风评档案、性经验趋势图和健康监测。"
 }
